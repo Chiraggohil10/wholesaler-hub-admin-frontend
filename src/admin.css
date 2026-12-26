@@ -7,7 +7,7 @@
   position: sticky;
   top: 0;
   height: 100dvh;
-  background: #f6efee;
+  background: #f3f6f5;
   border-right: 1px solid var(--line);
   display: flex;
   flex-direction: column;
@@ -35,14 +35,14 @@
   font-size: 0.89rem;
 }
 .sidebar nav a:hover {
-  background: #ebdfe2;
+  background: #f7e8e2;
 }
 .sidebar .sel {
-  background: var(--plum);
+  background: var(--teal);
   color: white;
 }
 .sidebar .sel:hover {
-  background: var(--plum);
+  background: var(--teal);
 }
 .logout {
   margin-top: auto;
@@ -104,10 +104,10 @@
   color: var(--plum);
 }
 .metrics button:nth-child(2) {
-  background: #e6ece4;
+  background: #e6f4ec;
 }
 .metrics button:nth-child(3) {
-  background: #f1e3e4;
+  background: #f7e8e2;
 }
 .metrics strong {
   font: 2.5rem var(--serif);
@@ -215,15 +215,15 @@ td small {
 .table-wrap th {
   font-size: 0.72rem;
   letter-spacing: 0.045em;
-  background: #f4efec;
+  background: #f3f6f5;
   color: var(--muted);
 }
 .table-wrap tr + tr td {
   border-top: 1px solid var(--line);
 }
 .badge {
-  background: #e7eee5;
-  color: #396046;
+  background: #e6f4ec;
+  color: #1f7a4d;
   padding: 4px 9px;
   border-radius: 15px;
   font-size: 0.75rem;
@@ -338,7 +338,7 @@ td small {
   align-items: stretch;
 }
 .login-art {
-  background: #eadadd;
+  background: #f7e8e2;
   padding: clamp(40px, 8vw, 140px);
   display: flex;
   flex-direction: column;
@@ -392,7 +392,7 @@ td small {
     display: block;
     position: fixed;
     inset: 0;
-    background: #21132266;
+    background: #22181a66;
     z-index: 5;
   }
   .mobile {
@@ -478,4 +478,21 @@ td small {
   .login-art img {
     width: 35px;
   }
+}
+
+.sidebar {
+  overflow-y: auto;
+}
+.page-title > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.page-title .btn {
+  flex-shrink: 0;
+}
+.metrics button:nth-child(2) {
+  color: var(--teal);
+}
+.metrics button:nth-child(4) {
+  color: var(--teal);
 }
