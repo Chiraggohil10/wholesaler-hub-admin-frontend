@@ -1,3 +1,4 @@
+import { snapshotText } from "./product-options";
 import React, { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -574,7 +575,8 @@ function App() {
                 <div>
                   <b>{l.name}</b>
                   <small>
-                    {l.size} · {l.colour} · {l.qty} × {rupees(l.rate / 100)}
+                    {snapshotText(l) || "Standard"} · {l.qty} ×{" "}
+                    {rupees(l.rate / 100)}
                   </small>
                 </div>
                 {rupees(l.total / 100)}

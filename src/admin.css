@@ -496,3 +496,36 @@ td small {
 .metrics button:nth-child(4) {
   color: var(--teal);
 }
+.option-editor-row,
+.option-name-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 8px;
+}
+.option-name-row {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.variant-editor {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--faint);
+  padding: 12px;
+  display: grid;
+  gap: 12px;
+}
+.variant-editor .spread strong {
+  font-size: 0.85rem;
+  color: var(--teal);
+}
+@media (max-width: 480px) {
+  .option-editor-row {
+    grid-template-columns: 1fr auto;
+  }
+  .option-editor-row > .field:first-child {
+    grid-column: 1/-1;
+  }
+  .variant-editor .form-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { ArrowDownUp, Search } from "lucide-react";
 import { Dialog, request, media } from "./core";
 import { Field } from "./Editors";
+import { variantText, snapshotText } from "./product-options";
 export default function Inventory({ data, token, reload, notify }) {
   const [q, setQ] = useState(""),
     [status, setStatus] = useState("all"),
@@ -15,7 +16,7 @@ export default function Inventory({ data, token, reload, notify }) {
     .flatMap((p) => p.variants.map((v) => ({ p, v })))
     .filter(
       ({ p, v }) =>
-        (p.name + " " + p.sku + " " + v.size + " " + v.colour)
+        (p.name + " " + p.sku + " " + variantText(p, v))
           .toLowerCase()
           .includes(q.toLowerCase()) &&
         (status === "all" ||
@@ -75,7 +76,7 @@ export default function Inventory({ data, token, reload, notify }) {
           <thead>
             <tr>
               <th>Style / SKU</th>
-              <th>Size · Colour</th>
+              <th>Variant options</th>
               <th>Pieces</th>
               <th></th>
             </tr>
@@ -87,9 +88,7 @@ export default function Inventory({ data, token, reload, notify }) {
                   <strong>{p.name}</strong>
                   <small>{p.sku}</small>
                 </td>
-                <td>
-                  {v.size} · {v.colour}
-                </td>
+                <td>{variantText(p, v) || "Standard"}</td>
                 <td>
                   <span className={"badge " + (!v.stock ? "warn" : "")}>
                     {v.stock}
@@ -133,9 +132,7 @@ export default function Inventory({ data, token, reload, notify }) {
                   <td>{new Date(m.time).toLocaleString("en-IN")}</td>
                   <td>
                     {m.product}
-                    <small>
-                      {m.size} · {m.colour}
-                    </small>
+                    <small>{snapshotText(m) || "Standard"}</small>
                   </td>
                   <td>
                     {m.delta > 0 ? "+" : ""}
@@ -155,8 +152,8 @@ export default function Inventory({ data, token, reload, notify }) {
           <form className="pad stack" onSubmit={save}>
             <h3>{editing.p.name}</h3>
             <p className="muted">
-              {editing.v.size} · {editing.v.colour} · {editing.v.stock} pieces
-              available
+              {variantText(editing.p, editing.v) || "Standard"} ·{" "}
+              {editing.v.stock} pieces available
             </p>
             <label className="field">
               Adjustment

@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { Plus, Trash2, Upload, Save } from "lucide-react";
 import { Dialog, media, request } from "./core";
+import { fieldsFor, optionValue } from "./product-options";
 export const uid = () => crypto.randomUUID();
 export function Field({
   label,
@@ -106,13 +107,32 @@ function Images({ value, onChange, token, multiple = true }) {
     </div>
   );
 }
-const blankVariant = () => ({
+const defaultFields = [
+  { id: "size", label: "Size" },
+  { id: "colour", label: "Colour" },
+];
+const blankVariant = (fields) => ({
   id: uid(),
-  size: "",
-  colour: "",
+  options: fields.map((field) => ({ fieldId: field.id, value: "" })),
   price: "",
   stock: 0,
 });
+function prepareRecord(record, kind) {
+  if (kind !== "products") return structuredClone(record);
+  const fields = fieldsFor(record);
+  return structuredClone({
+    ...record,
+    optionFields: fields,
+    specifications: record.specifications ?? [],
+    variants: record.variants.map((variant) => ({
+      ...variant,
+      options: fields.map((field) => ({
+        fieldId: field.id,
+        value: optionValue(variant, field.id),
+      })),
+    })),
+  });
+}
 export function emptyRecord(kind, data) {
   if (kind === "products")
     return {
@@ -125,13 +145,15 @@ export function emptyRecord(kind, data) {
       video: "",
       images: [],
       active: true,
-      variants: [blankVariant()],
+      optionFields: defaultFields,
+      specifications: [],
+      variants: [blankVariant(defaultFields)],
     };
   if (kind === "categories") return { id: uid(), name: "" };
   return { id: uid(), name: "", address: "", hours: "", whatsapp: "", map: "" };
 }
 export function Editor({ kind, initial, data, token, close, onSave }) {
-  const [form, set] = useState(() => structuredClone(initial)),
+  const [form, set] = useState(() => prepareRecord(initial, kind)),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
   const update = (key, value) => set((prev) => ({ ...prev, [key]: value }));
@@ -155,6 +177,42 @@ export function Editor({ kind, initial, data, token, close, onSave }) {
       key,
       form[key].filter((_, j) => j !== i),
     );
+  function addOptionField() {
+    const id = uid();
+    set((old) => ({
+      ...old,
+      optionFields: [...old.optionFields, { id, label: "" }],
+      variants: old.variants.map((v) => ({
+        ...v,
+        options: [...v.options, { fieldId: id, value: "" }],
+      })),
+    }));
+  }
+  function removeOptionField(id) {
+    set((old) => ({
+      ...old,
+      optionFields: old.optionFields.filter((f) => f.id !== id),
+      variants: old.variants.map((v) => ({
+        ...v,
+        options: v.options.filter((o) => o.fieldId !== id),
+      })),
+    }));
+  }
+  function editOption(variantId, fieldId, value) {
+    set((old) => ({
+      ...old,
+      variants: old.variants.map((v) =>
+        v.id === variantId
+          ? {
+              ...v,
+              options: v.options.map((o) =>
+                o.fieldId === fieldId ? { ...o, value } : o,
+              ),
+            }
+          : v,
+      ),
+    }));
+  }
   async function save(e) {
     e.preventDefault();
     setBusy(true);
@@ -216,7 +274,7 @@ export function Editor({ kind, initial, data, token, close, onSave }) {
                   ))}
                 </select>
               </label>
-              {field("fabric", "Fabric")}
+              {field("fabric", "Fabric (optional)", "text", false)}
               {field("video", "Product video URL", "url", false)}
             </div>
             {field("description", "Description", "textarea", false)}
@@ -226,56 +284,154 @@ export function Editor({ kind, initial, data, token, close, onSave }) {
               onChange={(v) => update("images", v)}
               token={token}
             />
-            <h3>Sizes, colours and wholesale rates</h3>
-            {form.variants.map((v, i) => (
-              <div className="variant-input" key={v.id}>
-                {[
-                  ["size", "Size", "text"],
-                  ["colour", "Colour", "text"],
-                  ["price", "Price ₹", "number"],
-                  ["stock", "Opening stock", "number"],
-                ].map(([k, label, type]) => (
-                  <Field
-                    key={k}
-                    label={
-                      k === "stock" &&
-                      initial.variants.some((x) => x.id === v.id) &&
-                      initial.revision
-                        ? "Stock"
-                        : label
-                    }
-                    type={type}
-                    value={v[k]}
-                    disabled={
-                      k === "stock" &&
-                      !!initial.revision &&
-                      initial.variants.some((x) => x.id === v.id)
-                    }
-                    {...(type === "number"
-                      ? {
-                          min: k === "price" ? 0.01 : 0,
-                          step: k === "price" ? "0.01" : "1",
-                        }
-                      : {})}
-                    onChange={(x) => rowEdit("variants", i, k, x)}
-                  />
-                ))}
+            <h3>Product information fields</h3>
+            <small>
+              Add information such as material, wash care, brand or country of
+              origin. These appear on the product detail page.
+            </small>
+            {form.specifications.map((spec, i) => (
+              <div className="option-editor-row" key={i}>
+                <Field
+                  label="Field name"
+                  value={spec.label}
+                  onChange={(v) => rowEdit("specifications", i, "label", v)}
+                />
+                <Field
+                  label="Field value"
+                  value={spec.value}
+                  onChange={(v) => rowEdit("specifications", i, "value", v)}
+                />
                 <button
                   type="button"
                   className="icon"
-                  disabled={form.variants.length === 1}
-                  aria-label="Remove variant"
-                  onClick={() => remove("variants", i)}
+                  aria-label="Remove information field"
+                  onClick={() => remove("specifications", i)}
                 >
                   <Trash2 size={16} />
                 </button>
               </div>
             ))}
             <button
+              type="button"
+              className="btn secondary fit"
+              disabled={form.specifications.length >= 40}
+              onClick={() =>
+                update("specifications", [
+                  ...form.specifications,
+                  { label: "", value: "" },
+                ])
+              }
+            >
+              <Plus size={15} /> Add information field
+            </button>
+            <h3>Variant option fields</h3>
+            <small>
+              Choose the fields customers select when ordering. Add, rename or
+              remove fields, then enter each sellable combination below.
+            </small>
+            {form.optionFields.map((field, i) => (
+              <div className="option-name-row" key={field.id}>
+                <Field
+                  label="Option field name"
+                  value={field.label}
+                  maxLength={120}
+                  onChange={(v) => rowEdit("optionFields", i, "label", v)}
+                />
+                <button
+                  type="button"
+                  className="icon"
+                  aria-label={"Remove option " + (field.label || "field")}
+                  onClick={() => removeOptionField(field.id)}
+                >
+                  <Trash2 size={16} />
+                </button>
+              </div>
+            ))}
+            <button
+              type="button"
+              className="btn secondary fit"
+              disabled={form.optionFields.length >= 10}
+              onClick={addOptionField}
+            >
+              <Plus size={15} /> Add option field
+            </button>
+            <h3>Variant prices and stock</h3>
+            {!form.optionFields.length && (
+              <small>
+                A product with no option fields has one price and stock
+                quantity.
+              </small>
+            )}
+            {form.variants.map((v, i) => {
+              const existing =
+                !!initial.revision &&
+                initial.variants.some((x) => x.id === v.id);
+              return (
+                <div className="variant-editor" key={v.id}>
+                  <div className="spread">
+                    <strong>
+                      {form.optionFields.length
+                        ? "Variant " + (i + 1)
+                        : "Product price and stock"}
+                    </strong>
+                    <button
+                      type="button"
+                      className="icon"
+                      disabled={
+                        form.variants.length === 1 || (existing && v.stock > 0)
+                      }
+                      aria-label="Remove variant"
+                      onClick={() => remove("variants", i)}
+                    >
+                      <Trash2 size={16} />
+                    </button>
+                  </div>
+                  <div className="form-grid">
+                    {form.optionFields.map((field) => (
+                      <Field
+                        key={field.id}
+                        label={field.label || "Option value"}
+                        maxLength={120}
+                        value={optionValue(v, field.id)}
+                        onChange={(value) => editOption(v.id, field.id, value)}
+                      />
+                    ))}
+                    <Field
+                      label="Price ₹"
+                      type="number"
+                      value={v.price}
+                      min={0.01}
+                      step="0.01"
+                      onChange={(value) =>
+                        rowEdit("variants", i, "price", value)
+                      }
+                    />
+                    <Field
+                      label={existing ? "Stock" : "Opening stock"}
+                      type="number"
+                      value={v.stock}
+                      min={0}
+                      step="1"
+                      disabled={existing}
+                      onChange={(value) =>
+                        rowEdit("variants", i, "stock", value)
+                      }
+                    />
+                  </div>
+                </div>
+              );
+            })}
+            <button
               className="btn secondary fit"
               type="button"
+              disabled={
+                form.variants.length >= 300 || !form.optionFields.length
+              }
               onClick={() =>
-                update("variants", [...form.variants, blankVariant()])
+                update("variants", [
+                  ...form.variants,
+                  blankVariant(form.optionFields),
+                ])
               }
             >
               <Plus size={15} /> Add variant
