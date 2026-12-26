@@ -529,3 +529,37 @@ td small {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+.translation-editor {
+  border: 1px solid #dfd7d3;
+  border-radius: 12px;
+  padding: 14px;
+  background: #faf7f5;
+}
+.translation-editor summary {
+  cursor: pointer;
+  font-weight: 700;
+  color: #7a1f2e;
+}
+.translation-editor summary span {
+  font-weight: 400;
+  color: #625d59;
+  margin-left: 8px;
+}
+.translation-editor .row {
+  margin: 12px 0;
+}
+.translation-item,
+.nested-card {
+  border: 1px solid #e8dfdb;
+  background: #fff;
+  border-radius: 9px;
+  padding: 13px;
+  margin-block: 10px;
+  display: grid;
+  gap: 7px;
+  overflow-wrap: anywhere;
+}
+.translation-item p {
+  margin: 0;
+  line-height: 1.6;
+}

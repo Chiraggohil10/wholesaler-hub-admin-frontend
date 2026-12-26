@@ -152,6 +152,135 @@ export function emptyRecord(kind, data) {
   if (kind === "categories") return { id: uid(), name: "" };
   return { id: uid(), name: "", address: "", hours: "", whatsapp: "", map: "" };
 }
+
+function translationSources(form, kind) {
+  const list = [];
+  const add = (label, value) => {
+    if (
+      typeof value === "string" &&
+      value.trim() &&
+      !list.some((x) => x.source === value)
+    )
+      list.push({ label, source: value });
+  };
+  if (kind === "settings") {
+    for (const k of [
+      "name",
+      "tagline",
+      "announcement",
+      "location",
+      "catalogueLabel",
+      "studioLabel",
+      "branchesLabel",
+      "heroKicker",
+      "heroTitle",
+      "heroAccent",
+      "heroBody",
+      "heroButton",
+      "collectionTitle",
+      "collectionIntro",
+      "aboutTitle",
+      "about",
+      "footer",
+    ])
+      add(k, form[k]);
+    form.sections.forEach((r, i) => {
+      add("Section " + (i + 1) + " title", r.title);
+      add("Section " + (i + 1) + " content", r.body);
+      (r.cards || []).forEach((c, j) => {
+        add("Card " + (j + 1) + " title", c.title);
+        add("Card " + (j + 1) + " content", c.body);
+        (c.items || []).forEach((x) => add("Card list item", x));
+      });
+    });
+    form.links.forEach((l) => add("Link label", l.label));
+  } else {
+    add("Name", form.name);
+    if (kind === "branches") {
+      add("Address", form.address);
+      add("Hours", form.hours);
+      add("Branch designation", form.designation);
+    }
+    if (kind === "products") {
+      add("Fabric", form.fabric);
+      add("Description", form.description);
+      form.optionFields.forEach((f) => add("Option field", f.label));
+      form.variants.forEach((v) =>
+        v.options.forEach((o) => add("Option value", o.value)),
+      );
+      form.specifications.forEach((f) => {
+        add("Information field", f.label);
+        add("Information value", f.value);
+      });
+    }
+  }
+  return list;
+}
+function TranslationEditor({ form, kind, update }) {
+  const [lang, setLang] = useState("gu");
+  const sources = translationSources(form, kind);
+  const translations = form.translations || { gu: [], hi: [] };
+  const entries = translations[lang] || [];
+  function change(source, text) {
+    update("translations", {
+      ...translations,
+      [lang]: [
+        ...entries.filter((x) => x.source !== source),
+        ...(text.trim() ? [{ source, text }] : []),
+      ],
+    });
+  }
+  return (
+    <details className="translation-editor">
+      <summary>
+        Gujarati & Hindi translations{" "}
+        <span>
+          {
+            entries.filter((x) => sources.some((s) => s.source === x.source))
+              .length
+          }
+          /{sources.length}
+        </span>
+      </summary>
+      <p className="muted">
+        English is the source and bill language. Select a language and translate
+        the fields below. Missing translations fall back to English or the
+        built-in glossary.
+      </p>
+      <div className="row">
+        <button
+          type="button"
+          className={"btn " + (lang === "gu" ? "" : "secondary")}
+          onClick={() => setLang("gu")}
+        >
+          ગુજરાતી
+        </button>
+        <button
+          type="button"
+          className={"btn " + (lang === "hi" ? "" : "secondary")}
+          onClick={() => setLang("hi")}
+        >
+          हिन्दी
+        </button>
+      </div>
+      {sources.map(({ label, source }) => (
+        <div className="translation-item" key={source}>
+          <small>{label}</small>
+          <p>{source}</p>
+          <Field
+            label={lang === "gu" ? "ગુજરાતી" : "हिन्दी"}
+            type={source.length > 80 ? "textarea" : "text"}
+            required={false}
+            maxLength={2400}
+            value={entries.find((x) => x.source === source)?.text || ""}
+            onChange={(text) => change(source, text)}
+          />
+        </div>
+      ))}
+    </details>
+  );
+}
+
 export function Editor({ kind, initial, data, token, close, onSave }) {
   const [form, set] = useState(() => prepareRecord(initial, kind)),
     [error, setError] = useState(""),
@@ -220,7 +349,19 @@ export function Editor({ kind, initial, data, token, close, onSave }) {
     try {
       await request("/admin/records/" + kind + "/" + form.id, {
         method: "PUT",
-        body: form,
+        body: {
+          ...form,
+          translations: Object.fromEntries(
+            ["gu", "hi"].map((lang) => [
+              lang,
+              (form.translations?.[lang] || []).filter((x) =>
+                translationSources(form, kind).some(
+                  (s) => s.source === x.source,
+                ),
+              ),
+            ]),
+          ),
+        },
         token,
       });
       await onSave();
@@ -249,6 +390,30 @@ export function Editor({ kind, initial, data, token, close, onSave }) {
           <>
             {field("address", "Address")}
             {field("hours", "Opening hours")}
+            {field("designation", "Branch designation", "text", false)}
+            <div className="form-grid">
+              <Field
+                label="Review snapshot rating (optional)"
+                type="number"
+                min={0}
+                max={5}
+                step="0.1"
+                required={false}
+                value={form.rating ?? ""}
+                onChange={(v) => update("rating", v === "" ? undefined : v)}
+              />
+              <Field
+                label="Review count (optional)"
+                type="number"
+                min={0}
+                step="1"
+                required={false}
+                value={form.reviewCount ?? ""}
+                onChange={(v) =>
+                  update("reviewCount", v === "" ? undefined : v)
+                }
+              />
+            </div>
             {field("whatsapp", "WhatsApp number with country code")}
             <small>Use digits only, for example 919876543210.</small>
             {field("map", "Map link", "url", false)}
@@ -516,7 +681,10 @@ export function Editor({ kind, initial, data, token, close, onSave }) {
               type="button"
               className="btn secondary fit"
               onClick={() =>
-                update("sections", [...form.sections, { title: "", body: "" }])
+                update("sections", [
+                  ...form.sections,
+                  { key: uid(), title: "", body: "", cards: [] },
+                ])
               }
             >
               Add section
@@ -555,6 +723,7 @@ export function Editor({ kind, initial, data, token, close, onSave }) {
             </button>
           </>
         )}
+        <TranslationEditor form={form} kind={kind} update={update} />
         {error && (
           <p role="alert" className="notice">
             {error}
