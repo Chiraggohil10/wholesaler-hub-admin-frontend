@@ -49,6 +49,56 @@ export default function Inventory({ data, token, reload, notify }) {
       setBusy(false);
     }
   }
+  if (editing)
+    return (
+      <section className="editor-page">
+        <div className="editor-top">
+          <button className="textbtn" onClick={() => edit(null)}>
+            ← Back to inventory
+          </button>
+          <h1>Adjust stock</h1>
+        </div>
+        <form className="editor-form stack" onSubmit={save}>
+          <h3>{editing.p.name}</h3>
+          <p className="muted">
+            {variantText(editing.p, editing.v) || "Standard"} ·{" "}
+            {editing.v.stock} pieces available
+          </p>
+          <label className="field">
+            Adjustment
+            <select
+              aria-label="Adjustment"
+              value={mode}
+              onChange={(e) => setMode(e.target.value)}
+            >
+              <option value="increase">Increase stock</option>
+              <option value="decrease">Decrease stock</option>
+              <option value="out">Mark out of stock</option>
+            </select>
+          </label>
+          {mode !== "out" && (
+            <Field
+              label="Pieces"
+              type="number"
+              min={1}
+              max={mode === "decrease" ? editing.v.stock : 1000000}
+              value={qty}
+              onChange={setQty}
+            />
+          )}
+          <Field
+            label="Reason (optional)"
+            required={false}
+            value={reason}
+            onChange={setReason}
+          />
+          {error && <p className="notice">{error}</p>}
+          <button className="btn" disabled={busy}>
+            Apply adjustment
+          </button>
+        </form>
+      </section>
+    );
   return (
     <>
       <div className="panel toolbar">
@@ -147,49 +197,6 @@ export default function Inventory({ data, token, reload, notify }) {
           <p className="empty">Stock adjustments will appear here.</p>
         )}
       </div>
-      {editing && (
-        <Dialog title="Adjust stock" onClose={() => edit(null)}>
-          <form className="pad stack" onSubmit={save}>
-            <h3>{editing.p.name}</h3>
-            <p className="muted">
-              {variantText(editing.p, editing.v) || "Standard"} ·{" "}
-              {editing.v.stock} pieces available
-            </p>
-            <label className="field">
-              Adjustment
-              <select
-                aria-label="Adjustment"
-                value={mode}
-                onChange={(e) => setMode(e.target.value)}
-              >
-                <option value="increase">Increase stock</option>
-                <option value="decrease">Decrease stock</option>
-                <option value="out">Mark out of stock</option>
-              </select>
-            </label>
-            {mode !== "out" && (
-              <Field
-                label="Pieces"
-                type="number"
-                min={1}
-                max={mode === "decrease" ? editing.v.stock : 1000000}
-                value={qty}
-                onChange={setQty}
-              />
-            )}
-            <Field
-              label="Reason (optional)"
-              required={false}
-              value={reason}
-              onChange={setReason}
-            />
-            {error && <p className="notice">{error}</p>}
-            <button className="btn" disabled={busy}>
-              Apply adjustment
-            </button>
-          </form>
-        </Dialog>
-      )}
     </>
   );
 }

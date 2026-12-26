@@ -16,3 +16,6 @@ Manage product photos, sizes, colours, prices, categories, branches, WhatsApp an
 
 ### Multilingual storefront
 Edit any product, category, branch or storefront record; expand Gujarati & Hindi translations to enter localized text for the current English source, including custom variant fields and values. Storefront content supports sections, cards, list items, optional prices and URLs. Changing an English source requires updating its corresponding translations. Branch ratings are optional editable snapshots and the map link is the authoritative current review destination.
+
+### Merchant workspace
+Use full-page hash routes for products, categories, branches, storefront settings, order details and customer balance; stock adjustments also render as a dedicated page. Storefront settings tabs include brand/homepage, theme/features, content/services, social links and translations. Presets or custom hex colors affect the storefront; every CMS section and card can be toggled, reordered and edited, including optional fees. Review each order and confirm, mark ready for pickup, mark collected or cancel in the allowed states. Client-specific storefront deployments should use separate backend configuration and database.

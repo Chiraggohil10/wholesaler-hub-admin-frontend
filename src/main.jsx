@@ -1,5 +1,5 @@
 import { snapshotText } from "./product-options";
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useMemo } from "react";
 import { createRoot } from "react-dom/client";
 import {
   LayoutDashboard,
@@ -24,6 +24,7 @@ import { Editor, emptyRecord, Field } from "./Editors";
 import Inventory from "./Inventory";
 import "./base.css";
 import "./admin.css";
+import "./design.css";
 const pages = [
   ["overview", "Overview", LayoutDashboard],
   ["products", "Products", Package],
@@ -34,9 +35,10 @@ const pages = [
   ["branches", "Branches", MapPin],
   ["settings", "Storefront content", PanelTop],
 ];
+const pathNow = () => location.hash.slice(1) || "overview";
 const tab = () =>
-  pages.some((p) => p[0] === location.hash.slice(1))
-    ? location.hash.slice(1)
+  pages.some((p) => p[0] === pathNow().split("/")[0])
+    ? pathNow().split("/")[0]
     : "overview";
 const pieceCount = (p) => p.variants.reduce((n, v) => n + v.stock, 0);
 function Login({ onLogin }) {
@@ -95,13 +97,11 @@ function App() {
     ),
     [data, setData] = useState(null),
     [page, setPage] = useState(tab),
+    [path, setPath] = useState(pathNow),
     [menu, setMenu] = useState(false);
   const [error, setError] = useState(""),
     [flash, setFlash] = useState(""),
-    [editor, edit] = useState(null),
     [del, setDel] = useState(null),
-    [order, setOrder] = useState(null),
-    [cust, setCust] = useState(null),
     [bal, setBal] = useState(0),
     [busy, setBusy] = useState(false),
     [localError, setLocalError] = useState(""),
@@ -110,9 +110,7 @@ function App() {
     sessionStorage.removeItem("studio-admin");
     setToken("");
     setData(null);
-    edit(null);
-    setOrder(null);
-    setCust(null);
+    location.hash = "overview";
     setDel(null);
   };
   async function reload() {
@@ -125,11 +123,19 @@ function App() {
     else setError(e.message);
   }
   useEffect(() => {
-    if (token) reload().catch(failure);
-  }, [token]);
+    if (token) {
+      reload().catch(failure);
+      const timer = setInterval(() => {
+        if (!document.hidden && !path.includes("/")) reload().catch(failure);
+      }, 20000);
+      return () => clearInterval(timer);
+    }
+  }, [token, path]);
   useEffect(() => {
     const fn = () => {
       setPage(tab());
+      setPath(pathNow());
+      setLocalError("");
       setMenu(false);
       setQ("");
       window.scrollTo(0, 0);
@@ -150,8 +156,7 @@ function App() {
       await fn();
       await reload();
       setFlash(message);
-      setOrder(null);
-      setCust(null);
+      if (path.includes("/")) location.hash = page;
       setDel(null);
     } catch (e) {
       setLocalError(e.message);
@@ -159,6 +164,42 @@ function App() {
       setBusy(false);
     }
   }
+  const [routeKind, routeAction, recordId] = path.split("/");
+  const editor = useMemo(() => {
+    if (
+      !data ||
+      !["products", "categories", "branches", "settings"].includes(routeKind)
+    )
+      return null;
+    if (routeAction === "new" && routeKind !== "settings")
+      return { kind: routeKind, initial: emptyRecord(routeKind, data) };
+    if (routeAction === "edit") {
+      const initial =
+        routeKind === "settings"
+          ? data.settings
+          : data[routeKind].find((r) => r.id === recordId);
+      return initial ? { kind: routeKind, initial } : null;
+    }
+    return null;
+  }, [data, path]);
+  const order =
+    routeKind === "orders" && routeAction === "view"
+      ? data?.orders.find((o) => o.id === recordId)
+      : null;
+  const cust =
+    routeKind === "customers" && routeAction === "edit"
+      ? data?.customers.find((c) => c.id === recordId)
+      : null;
+  useEffect(() => {
+    if (cust) setBal(cust.balance / 100);
+  }, [cust?.id, cust?.balance]);
+  const edit = (e) => {
+    location.hash =
+      e.kind + (e.initial.revision ? "/edit/" + e.initial.id : "/new");
+  };
+  const closePage = () => {
+    location.hash = page;
+  };
   if (!token)
     return (
       <Login
@@ -198,7 +239,7 @@ function App() {
   const title = pages.find((p) => p[0] === page)?.[1];
   const openOrder = (o) => {
     setLocalError("");
-    setOrder(o);
+    location.hash = "orders/view/" + o.id;
   };
   function orderList(orders) {
     return orders.length ? (
@@ -218,7 +259,10 @@ function App() {
               <tr key={o.id}>
                 <td>
                   <strong>{o.bill.name}</strong>
-                  <small>{o.bill.stamp}</small>
+                  <small>
+                    #{o.id.slice(0, 8).toUpperCase()} · {o.bill.stamp}
+                  </small>
+                  <small>{o.channel || "whatsapp"}</small>
                 </td>
                 <td>{o.bill.branch.name}</td>
                 <td>{rupees(o.bill.payable / 100)}</td>
@@ -243,7 +287,8 @@ function App() {
       </div>
     ) : (
       <p className="empty">
-        <b>No order requests yet</b>WhatsApp checkout requests appear here.
+        <b>No order requests yet</b>Authenticated website and WhatsApp order
+        requests appear here.
       </p>
     );
   }
@@ -254,7 +299,7 @@ function App() {
           <img src={site.logo ? media(site.logo) : "/mark.svg"} alt="" />
           <span>
             <strong>{site.name}</strong>
-            <small>Studio admin</small>
+            <small>Wholesale management</small>
           </span>
         </div>
         <nav>
@@ -313,219 +358,467 @@ function App() {
           </button>
         </header>
         <div className="work-body">
-          <div className="page-title">
-            <div>
-              <div className="eyebrow">{site.tagline}</div>
-              <h1>{title}</h1>
-            </div>
-            {["products", "categories", "branches"].includes(page) && (
-              <button
-                className="btn"
-                onClick={() =>
-                  edit({ kind: page, initial: emptyRecord(page, data) })
-                }
-              >
-                <Plus size={16} /> Add{" "}
-                {
-                  {
-                    products: "product",
-                    categories: "category",
-                    branches: "branch",
-                  }[page]
-                }
-              </button>
-            )}
-            {page === "settings" && (
-              <button
-                className="btn"
-                onClick={() => edit({ kind: "settings", initial: site })}
-              >
-                <Pencil size={15} /> Edit content
-              </button>
-            )}
-          </div>
-          {error && <p className="notice">{error}</p>}
-          {page === "overview" && (
+          {editor || order || cust ? (
             <>
-              <div className="metrics">
-                {[
-                  [
-                    Package,
-                    "Catalogue styles",
-                    data.products.length,
-                    "products",
-                  ],
-                  [Boxes, "Pieces in stock", totalPieces, "inventory"],
-                  [ClipboardList, "Pending requests", pending, "orders"],
-                  [MapPin, "Order branches", data.branches.length, "branches"],
-                ].map(([Icon, label, num, to]) => (
-                  <button key={to} onClick={() => nav(to)}>
-                    <Icon size={19} />
-                    <strong>{num}</strong>
-                    <span>{label}</span>
-                  </button>
-                ))}
-              </div>
-              <div className="spread sub">
-                <h2>Latest orders</h2>
-                <button className="textbtn" onClick={() => nav("orders")}>
-                  All orders <ArrowRight size={14} />
-                </button>
-              </div>
-              {orderList(data.orders.slice(0, 5))}
-              <div className="spread sub">
-                <h2>Catalogue styles</h2>
-                <button className="textbtn" onClick={() => nav("products")}>
-                  Manage styles <ArrowRight size={14} />
-                </button>
-              </div>
-              <div className="mini-grid">
-                {data.products.slice(0, 4).map((p) => (
-                  <button
-                    key={p.id}
-                    onClick={() => edit({ kind: "products", initial: p })}
-                  >
-                    <img src={media(p.images[0])} alt="" />
-                    <b>{p.name}</b>
-                    <small>{pieceCount(p)} pieces</small>
-                  </button>
-                ))}
-              </div>
-            </>
-          )}
-          {["products", "categories", "branches", "customers"].includes(
-            page,
-          ) && (
-            <div className="panel toolbar">
-              <label className="search">
-                <Search size={17} />
-                <input
-                  value={q}
-                  placeholder={"Search " + page}
-                  onChange={(e) => setQ(e.target.value)}
+              {editor && (
+                <Editor
+                  {...editor}
+                  data={data}
+                  token={token}
+                  key={path}
+                  close={closePage}
+                  onSave={async () => {
+                    await reload();
+                    setFlash("Changes saved");
+                  }}
                 />
-              </label>
-            </div>
-          )}
-          {["products", "categories", "branches"].includes(page) && (
-            <div className="panel record-list">
-              {search(data[page]).map((r) => (
-                <article key={r.id}>
-                  {page === "products" ? (
-                    <img src={media(r.images[0])} alt="" />
-                  ) : (
-                    <div className="record-symbol">
-                      {page === "branches" ? (
-                        <MapPin size={20} />
-                      ) : (
-                        <Tags size={20} />
-                      )}
+              )}{" "}
+              {order && (
+                <section className="editor-page">
+                  <div className="editor-top">
+                    <button className="textbtn" onClick={closePage}>
+                      ← Back to orders
+                    </button>
+                    <h1>Order #{order.id.slice(0, 8).toUpperCase()}</h1>
+                    <span className="badge">{order.status}</span>
+                  </div>
+                  <div className="pad stack">
+                    <div>
+                      <h3>{order.bill.name}</h3>
+                      <p>
+                        {order.customer?.email || ""}{" "}
+                        {order.customer?.phone || ""}{" "}
+                        {order.customer?.company || ""}
+                      </p>
+                      <small>Channel: {order.channel || "whatsapp"}</small>
+                      <small>
+                        {order.bill.branch.name} · {order.bill.stamp}
+                      </small>
                     </div>
+                    {order.bill.lines.map((l) => (
+                      <div
+                        className="spread order-item"
+                        key={l.productId + l.variantId}
+                      >
+                        <div>
+                          <b>{l.name}</b>
+                          <small>
+                            {snapshotText(l) || "Standard"} · {l.qty} ×{" "}
+                            {rupees(l.rate / 100)}
+                          </small>
+                        </div>
+                        {rupees(l.total / 100)}
+                      </div>
+                    ))}
+                    <p>
+                      Bill total {rupees(order.bill.total / 100)} · Old balance{" "}
+                      {rupees(order.bill.balance / 100)}
+                    </p>
+                    <b>Net payable {rupees(order.bill.payable / 100)}</b>
+                    {localError && <p className="notice">{localError}</p>}
+                    <div className="order-stage">
+                      <h3>Pickup workflow</h3>
+                      <div className="stage-track">
+                        {[
+                          "Requested",
+                          "Confirmed",
+                          "Ready for pickup",
+                          "Completed",
+                        ].map((status, i) => (
+                          <div
+                            key={status}
+                            className={
+                              [
+                                "Requested",
+                                "Confirmed",
+                                "Ready for pickup",
+                                "Completed",
+                              ].indexOf(order.status) >= i
+                                ? "complete"
+                                : ""
+                            }
+                          >
+                            <span>{i + 1}</span>
+                            <b>{status}</b>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                    {order.status === "Requested" && (
+                      <p className="muted">
+                        Confirming the order reserves stock immediately. Once
+                        packed, mark it ready for pickup.
+                      </p>
+                    )}
+                    {order.status === "Confirmed" && (
+                      <p className="muted">
+                        Prepare the order, then mark it ready for the customer
+                        to collect.
+                      </p>
+                    )}
+                    {order.status === "Ready for pickup" && (
+                      <p className="muted">
+                        Mark completed only once the customer has collected the
+                        goods.
+                      </p>
+                    )}
+                    <div className="row">
+                      {(
+                        {
+                          Requested: ["Confirmed", "Cancelled"],
+                          Confirmed: ["Ready for pickup", "Cancelled"],
+                          "Ready for pickup": ["Completed", "Cancelled"],
+                        }[order.status] || []
+                      ).map((status) => (
+                        <button
+                          className={
+                            "btn " + (status === "Cancelled" ? "secondary" : "")
+                          }
+                          disabled={busy}
+                          key={status}
+                          onClick={() =>
+                            action(
+                              () =>
+                                request("/admin/orders/" + order.id, {
+                                  method: "PUT",
+                                  token,
+                                  body: { status },
+                                }),
+                              "Order updated",
+                            )
+                          }
+                        >
+                          {
+                            {
+                              Confirmed: "Confirm order",
+                              "Ready for pickup": "Mark ready for pickup",
+                              Completed: "Mark collected",
+                              Cancelled: "Cancel order",
+                            }[status]
+                          }
+                        </button>
+                      ))}
+                    </div>
+                    {order.status === "Ready for pickup" &&
+                      order.customer?.phone && (
+                        <a
+                          className="btn secondary fit"
+                          href={
+                            "https://wa.me/" +
+                            (order.customer.phone.replace(/[^0-9]/g, "")
+                              .length === 10
+                              ? "91"
+                              : "") +
+                            order.customer.phone.replace(/[^0-9]/g, "") +
+                            "?text=" +
+                            encodeURIComponent(
+                              "Your order #" +
+                                order.id.slice(0, 8).toUpperCase() +
+                                " is ready for pickup at " +
+                                order.bill.branch.name +
+                                ".",
+                            )
+                          }
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          Notify customer on WhatsApp
+                        </a>
+                      )}
+                  </div>
+                </section>
+              )}
+              {cust && (
+                <section className="editor-page">
+                  <div className="editor-top">
+                    <button className="textbtn" onClick={closePage}>
+                      ← Back to customers
+                    </button>
+                    <h1>Customer details</h1>
+                  </div>
+                  <form
+                    className="pad stack"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      action(
+                        () =>
+                          request("/admin/customers/" + cust.id + "/balance", {
+                            method: "PUT",
+                            token,
+                            body: {
+                              balance: Math.round(bal * 100),
+                              previous: cust.balance,
+                            },
+                          }),
+                        "Balance updated",
+                      );
+                    }}
+                  >
+                    <p>
+                      {cust.name} · {cust.email}
+                    </p>
+                    <Field
+                      label="Old balance (₹)"
+                      type="number"
+                      min={0}
+                      step="0.01"
+                      value={bal}
+                      onChange={setBal}
+                    />
+                    {localError && <p className="notice">{localError}</p>}
+                    <button disabled={busy} className="btn">
+                      Save balance
+                    </button>
+                  </form>
+                </section>
+              )}
+            </>
+          ) : (
+            <>
+              <div className="page-title">
+                <div>
+                  <div className="eyebrow">{site.tagline}</div>
+                  <h1>{title}</h1>
+                </div>
+                {["products", "categories", "branches"].includes(page) && (
+                  <button
+                    className="btn"
+                    onClick={() =>
+                      edit({ kind: page, initial: emptyRecord(page, data) })
+                    }
+                  >
+                    <Plus size={16} /> Add{" "}
+                    {
+                      {
+                        products: "product",
+                        categories: "category",
+                        branches: "branch",
+                      }[page]
+                    }
+                  </button>
+                )}
+                {page === "settings" && (
+                  <button
+                    className="btn"
+                    onClick={() => edit({ kind: "settings", initial: site })}
+                  >
+                    <Pencil size={15} /> Edit content
+                  </button>
+                )}
+              </div>
+              {error && <p className="notice">{error}</p>}
+              {page === "overview" && (
+                <>
+                  <div className="metrics">
+                    {[
+                      [
+                        Package,
+                        "Catalogue styles",
+                        data.products.length,
+                        "products",
+                      ],
+                      [Boxes, "Pieces in stock", totalPieces, "inventory"],
+                      [ClipboardList, "Pending requests", pending, "orders"],
+                      [
+                        MapPin,
+                        "Order branches",
+                        data.branches.length,
+                        "branches",
+                      ],
+                    ].map(([Icon, label, num, to]) => (
+                      <button key={to} onClick={() => nav(to)}>
+                        <Icon size={19} />
+                        <strong>{num}</strong>
+                        <span>{label}</span>
+                      </button>
+                    ))}
+                  </div>
+                  <div className="spread sub">
+                    <h2>Latest orders</h2>
+                    <button className="textbtn" onClick={() => nav("orders")}>
+                      All orders <ArrowRight size={14} />
+                    </button>
+                  </div>
+                  {orderList(data.orders.slice(0, 5))}
+                  <div className="spread sub">
+                    <h2>Catalogue styles</h2>
+                    <button className="textbtn" onClick={() => nav("products")}>
+                      Manage styles <ArrowRight size={14} />
+                    </button>
+                  </div>
+                  <div className="mini-grid">
+                    {data.products.slice(0, 4).map((p) => (
+                      <button
+                        key={p.id}
+                        onClick={() => edit({ kind: "products", initial: p })}
+                      >
+                        <img src={media(p.images[0])} alt="" />
+                        <b>{p.name}</b>
+                        <small>{pieceCount(p)} pieces</small>
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
+              {["products", "categories", "branches", "customers"].includes(
+                page,
+              ) && (
+                <div className="panel toolbar">
+                  <label className="search">
+                    <Search size={17} />
+                    <input
+                      value={q}
+                      placeholder={"Search " + page}
+                      onChange={(e) => setQ(e.target.value)}
+                    />
+                  </label>
+                </div>
+              )}
+              {["products", "categories", "branches"].includes(page) && (
+                <div className="panel record-list">
+                  {search(data[page]).map((r) => (
+                    <article key={r.id}>
+                      {page === "products" ? (
+                        <img src={media(r.images[0])} alt="" />
+                      ) : (
+                        <div className="record-symbol">
+                          {page === "branches" ? (
+                            <MapPin size={20} />
+                          ) : (
+                            <Tags size={20} />
+                          )}
+                        </div>
+                      )}
+                      <div className="record-copy">
+                        <b>{r.name}</b>
+                        <small>
+                          {page === "products"
+                            ? [
+                                r.sku,
+                                data.categories.find(
+                                  (c) => c.id === r.categoryId,
+                                )?.name,
+                                pieceCount(r) + " pcs",
+                                r.active ? "Visible" : "Hidden",
+                              ].join(" · ")
+                            : page === "branches"
+                              ? r.address + " · +" + r.whatsapp
+                              : data.products.filter(
+                                  (p) => p.categoryId === r.id,
+                                ).length +
+                                " products" +
+                                (r.active === false
+                                  ? " · Hidden"
+                                  : " · Visible")}
+                        </small>
+                      </div>
+                      <button
+                        className="icon"
+                        aria-label={"Edit " + r.name}
+                        onClick={() => edit({ kind: page, initial: r })}
+                      >
+                        <Pencil size={16} />
+                      </button>
+                      <button
+                        className="icon"
+                        aria-label={"Delete " + r.name}
+                        onClick={() => {
+                          setLocalError("");
+                          setDel({ kind: page, r });
+                        }}
+                      >
+                        <Trash2 size={16} />
+                      </button>
+                    </article>
+                  ))}
+                  {!search(data[page]).length && (
+                    <p className="empty">No matching records.</p>
                   )}
-                  <div className="record-copy">
-                    <b>{r.name}</b>
+                </div>
+              )}
+              {page === "inventory" && (
+                <Inventory {...{ data, token, reload, notify: setFlash }} />
+              )}
+              {page === "orders" && (
+                <>
+                  <div className="panel toolbar">
+                    <label className="search">
+                      <Search size={17} />
+                      <input
+                        value={q}
+                        placeholder="Search order number, customer, branch or status"
+                        onChange={(e) => setQ(e.target.value)}
+                      />
+                    </label>
+                  </div>
+                  {orderList(
+                    data.orders.filter((o) =>
+                      [
+                        o.id,
+                        o.bill.name,
+                        o.bill.branch.name,
+                        o.status,
+                        o.customer?.email,
+                        o.channel,
+                      ]
+                        .filter(Boolean)
+                        .join(" ")
+                        .toLowerCase()
+                        .includes(q.toLowerCase()),
+                    ),
+                  )}
+                </>
+              )}
+              {page === "customers" && (
+                <div className="panel record-list">
+                  {search(data.customers).map((c) => (
+                    <article key={c.id}>
+                      <div className="record-copy">
+                        <b>{c.name}</b>
+                        <small>
+                          {c.email} {c.phone || ""} {c.company || ""}
+                        </small>
+                      </div>
+                      <b>{rupees(c.balance / 100)}</b>
+                      <button
+                        className="textbtn"
+                        onClick={() => {
+                          setLocalError("");
+                          location.hash = "customers/edit/" + c.id;
+                        }}
+                      >
+                        Edit balance
+                      </button>
+                    </article>
+                  ))}
+                  {!search(data.customers).length && (
+                    <p className="empty">No matching customers.</p>
+                  )}
+                </div>
+              )}
+              {page === "settings" && (
+                <div className="cms-preview">
+                  <img src={media(site.heroImage)} alt="Homepage campaign" />
+                  <div>
+                    <div className="eyebrow">Homepage campaign</div>
+                    <h2>
+                      {site.heroTitle} <em>{site.heroAccent}</em>
+                    </h2>
+                    <p>{site.heroBody}</p>
+                    <hr />
+                    <h3>{site.aboutTitle}</h3>
+                    <p>{site.about}</p>
                     <small>
-                      {page === "products"
-                        ? [
-                            r.sku,
-                            data.categories.find((c) => c.id === r.categoryId)
-                              ?.name,
-                            pieceCount(r) + " pcs",
-                            r.active ? "Visible" : "Hidden",
-                          ].join(" · ")
-                        : page === "branches"
-                          ? r.address + " · +" + r.whatsapp
-                          : data.products.filter((p) => p.categoryId === r.id)
-                              .length + " catalogue styles"}
+                      {site.sections.length} content sections ·{" "}
+                      {site.links.length} external links
                     </small>
                   </div>
-                  <button
-                    className="icon"
-                    aria-label={"Edit " + r.name}
-                    onClick={() => edit({ kind: page, initial: r })}
-                  >
-                    <Pencil size={16} />
-                  </button>
-                  <button
-                    className="icon"
-                    aria-label={"Delete " + r.name}
-                    onClick={() => {
-                      setLocalError("");
-                      setDel({ kind: page, r });
-                    }}
-                  >
-                    <Trash2 size={16} />
-                  </button>
-                </article>
-              ))}
-              {!search(data[page]).length && (
-                <p className="empty">No matching records.</p>
+                </div>
               )}
-            </div>
-          )}
-          {page === "inventory" && (
-            <Inventory {...{ data, token, reload, notify: setFlash }} />
-          )}
-          {page === "orders" && orderList(data.orders)}
-          {page === "customers" && (
-            <div className="panel record-list">
-              {search(data.customers).map((c) => (
-                <article key={c.id}>
-                  <div className="record-copy">
-                    <b>{c.name}</b>
-                    <small>{c.email}</small>
-                  </div>
-                  <b>{rupees(c.balance / 100)}</b>
-                  <button
-                    className="textbtn"
-                    onClick={() => {
-                      setLocalError("");
-                      setCust(c);
-                      setBal(c.balance / 100);
-                    }}
-                  >
-                    Edit balance
-                  </button>
-                </article>
-              ))}
-              {!search(data.customers).length && (
-                <p className="empty">No matching customers.</p>
-              )}
-            </div>
-          )}
-          {page === "settings" && (
-            <div className="cms-preview">
-              <img src={media(site.heroImage)} alt="Homepage campaign" />
-              <div>
-                <div className="eyebrow">Homepage campaign</div>
-                <h2>
-                  {site.heroTitle} <em>{site.heroAccent}</em>
-                </h2>
-                <p>{site.heroBody}</p>
-                <hr />
-                <h3>{site.aboutTitle}</h3>
-                <p>{site.about}</p>
-                <small>
-                  {site.sections.length} content sections · {site.links.length}{" "}
-                  external links
-                </small>
-              </div>
-            </div>
+            </>
           )}
         </div>
       </main>
-      {editor && (
-        <Editor
-          {...editor}
-          data={data}
-          token={token}
-          close={() => edit(null)}
-          onSave={async () => {
-            await reload();
-            setFlash("Changes saved");
-          }}
-        />
-      )}
       {del && (
         <Dialog title="Delete record" onClose={() => setDel(null)}>
           <div className="pad stack">
@@ -556,113 +849,6 @@ function App() {
               </button>
             </div>
           </div>
-        </Dialog>
-      )}
-      {order && (
-        <Dialog title="Order request" onClose={() => setOrder(null)}>
-          <div className="pad stack">
-            <div>
-              <h3>{order.bill.name}</h3>
-              <small>
-                {order.bill.branch.name} · {order.bill.stamp}
-              </small>
-            </div>
-            {order.bill.lines.map((l) => (
-              <div
-                className="spread order-item"
-                key={l.productId + l.variantId}
-              >
-                <div>
-                  <b>{l.name}</b>
-                  <small>
-                    {snapshotText(l) || "Standard"} · {l.qty} ×{" "}
-                    {rupees(l.rate / 100)}
-                  </small>
-                </div>
-                {rupees(l.total / 100)}
-              </div>
-            ))}
-            <p>
-              Bill total {rupees(order.bill.total / 100)} · Old balance{" "}
-              {rupees(order.bill.balance / 100)}
-            </p>
-            <b>Net payable {rupees(order.bill.payable / 100)}</b>
-            {localError && <p className="notice">{localError}</p>}
-            {order.status === "Requested" ? (
-              <>
-                <small>
-                  Confirm after the customer contacts the branch. Confirmation
-                  deducts stock.
-                </small>
-                <div className="row">
-                  {["Confirmed", "Cancelled"].map((status) => (
-                    <button
-                      className={
-                        "btn " + (status === "Cancelled" ? "secondary" : "")
-                      }
-                      disabled={busy}
-                      key={status}
-                      onClick={() =>
-                        action(
-                          () =>
-                            request("/admin/orders/" + order.id, {
-                              method: "PUT",
-                              token,
-                              body: { status },
-                            }),
-                          "Order updated",
-                        )
-                      }
-                    >
-                      {status === "Confirmed"
-                        ? "Confirm order"
-                        : "Cancel request"}
-                    </button>
-                  ))}
-                </div>
-              </>
-            ) : (
-              <span>{order.status}</span>
-            )}
-          </div>
-        </Dialog>
-      )}
-      {cust && (
-        <Dialog title="Customer balance" onClose={() => setCust(null)}>
-          <form
-            className="pad stack"
-            onSubmit={(e) => {
-              e.preventDefault();
-              action(
-                () =>
-                  request("/admin/customers/" + cust.id + "/balance", {
-                    method: "PUT",
-                    token,
-                    body: {
-                      balance: Math.round(bal * 100),
-                      previous: cust.balance,
-                    },
-                  }),
-                "Balance updated",
-              );
-            }}
-          >
-            <p>
-              {cust.name} · {cust.email}
-            </p>
-            <Field
-              label="Old balance (₹)"
-              type="number"
-              min={0}
-              step="0.01"
-              value={bal}
-              onChange={setBal}
-            />
-            {localError && <p className="notice">{localError}</p>}
-            <button disabled={busy} className="btn">
-              Save balance
-            </button>
-          </form>
         </Dialog>
       )}
       {flash && (

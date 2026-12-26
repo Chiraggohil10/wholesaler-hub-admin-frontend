@@ -1,5 +1,6 @@
+import { PresentationEditor, SectionsEditor, Check } from "./StoreSettings";
 import React, { useState } from "react";
-import { Plus, Trash2, Upload, Save } from "lucide-react";
+import { Plus, Trash2, Upload, Save, ArrowLeft } from "lucide-react";
 import { Dialog, media, request } from "./core";
 import { fieldsFor, optionValue } from "./product-options";
 export const uid = () => crypto.randomUUID();
@@ -284,7 +285,8 @@ function TranslationEditor({ form, kind, update }) {
 export function Editor({ kind, initial, data, token, close, onSave }) {
   const [form, set] = useState(() => prepareRecord(initial, kind)),
     [error, setError] = useState(""),
-    [busy, setBusy] = useState(false);
+    [busy, setBusy] = useState(false),
+    [settingsTab, setSettingsTab] = useState("brand");
   const update = (key, value) => set((prev) => ({ ...prev, [key]: value }));
   const field = (key, label, type = "text", required = true) => (
     <Field
@@ -379,13 +381,64 @@ export function Editor({ kind, initial, data, token, close, onSave }) {
     settings: "storefront",
   }[kind];
   return (
-    <Dialog
-      wide={kind === "products" || kind === "settings"}
-      title={(initial.revision ? "Edit " : "Add ") + label}
-      onClose={close}
-    >
-      <form className="pad stack" onSubmit={save}>
+    <section className="editor-page">
+      <div className="editor-top">
+        <button type="button" className="textbtn" onClick={close}>
+          <ArrowLeft size={16} /> Back to{" "}
+          {kind === "settings" ? "storefront" : kind}
+        </button>
+        <h1>{(initial.revision ? "Edit " : "Add ") + label}</h1>
+        <p className="muted">
+          Changes are applied to the storefront when saved.
+        </p>
+      </div>
+      {kind === "settings" && (
+        <nav className="settings-tabs" aria-label="Storefront settings">
+          {[
+            ["brand", "Brand & homepage"],
+            ["appearance", "Theme & features"],
+            ["pages", "Content & services"],
+            ["links", "Social links"],
+            ["translations", "Translations"],
+          ].map(([id, label]) => (
+            <button
+              type="button"
+              key={id}
+              className={settingsTab === id ? "active" : ""}
+              onClick={() => setSettingsTab(id)}
+            >
+              {label}
+            </button>
+          ))}
+        </nav>
+      )}
+      <form className="editor-form stack" onSubmit={save}>
         {kind !== "settings" && field("name", "Name")}
+        {kind === "categories" && (
+          <>
+            <Check
+              label="Category visible"
+              checked={form.active !== false}
+              onChange={(v) => update("active", v)}
+            />
+            <h3>Category image (optional)</h3>
+            <Images
+              multiple={false}
+              value={form.image ? [form.image] : []}
+              onChange={(v) => update("image", v[0] || "")}
+              token={token}
+            />
+            {form.image && (
+              <button
+                type="button"
+                className="textbtn"
+                onClick={() => update("image", "")}
+              >
+                Remove image
+              </button>
+            )}
+          </>
+        )}
         {kind === "branches" && (
           <>
             {field("address", "Address")}
@@ -443,6 +496,24 @@ export function Editor({ kind, initial, data, token, close, onSave }) {
               {field("video", "Product video URL", "url", false)}
             </div>
             {field("description", "Description", "textarea", false)}
+            <div className="form-grid">
+              <Field
+                label="Minimum order quantity"
+                type="number"
+                min={1}
+                max={10000}
+                value={form.minimumQuantity ?? 1}
+                onChange={(v) => update("minimumQuantity", v)}
+              />
+              <Field
+                label="Quantity increment"
+                type="number"
+                min={1}
+                max={10000}
+                value={form.quantityStep ?? 1}
+                onChange={(v) => update("quantityStep", v)}
+              />
+            </div>
             <h3>Product photos</h3>
             <Images
               value={form.images}
@@ -611,7 +682,7 @@ export function Editor({ kind, initial, data, token, close, onSave }) {
             </label>
           </>
         )}
-        {kind === "settings" && (
+        {kind === "settings" && settingsTab === "brand" && (
           <>
             <h3>Brand and navigation</h3>
             <Images
@@ -620,6 +691,15 @@ export function Editor({ kind, initial, data, token, close, onSave }) {
               onChange={(v) => update("logo", v[0] || "")}
               token={token}
             />
+            {form.logo && (
+              <button
+                type="button"
+                className="textbtn"
+                onClick={() => update("logo", "")}
+              >
+                Remove logo
+              </button>
+            )}
             <div className="form-grid">
               {[
                 ["name", "Business and bill name"],
@@ -654,44 +734,30 @@ export function Editor({ kind, initial, data, token, close, onSave }) {
               {field("footer", "Footer text")}
             </div>
             {field("about", "Studio description", "textarea", false)}
-            <h3>Studio sections, guides and policies</h3>
-            {form.sections.map((r, i) => (
-              <div className="edit-block" key={i}>
-                <Field
-                  label="Section title"
-                  value={r.title}
-                  onChange={(v) => rowEdit("sections", i, "title", v)}
-                />
-                <Field
-                  label="Content"
-                  type="textarea"
-                  value={r.body}
-                  onChange={(v) => rowEdit("sections", i, "body", v)}
-                />
-                <button
-                  type="button"
-                  className="textbtn"
-                  onClick={() => remove("sections", i)}
-                >
-                  Remove section
-                </button>
-              </div>
-            ))}
-            <button
-              type="button"
-              className="btn secondary fit"
-              onClick={() =>
-                update("sections", [
-                  ...form.sections,
-                  { key: uid(), title: "", body: "", cards: [] },
-                ])
-              }
-            >
-              Add section
-            </button>
+          </>
+        )}
+        {kind === "settings" && settingsTab === "appearance" && (
+          <PresentationEditor
+            value={form.presentation}
+            onChange={(v) => update("presentation", v)}
+          />
+        )}
+        {kind === "settings" && settingsTab === "pages" && (
+          <SectionsEditor
+            sections={form.sections}
+            onChange={(v) => update("sections", v)}
+          />
+        )}
+        {kind === "settings" && settingsTab === "links" && (
+          <>
             <h3>Social and external links</h3>
             {form.links.map((r, i) => (
               <div className="edit-block" key={i}>
+                <Check
+                  label="Link visible"
+                  checked={r.enabled !== false}
+                  onChange={(v) => rowEdit("links", i, "enabled", v)}
+                />
                 <Field
                   label="Link label"
                   value={r.label}
@@ -723,7 +789,9 @@ export function Editor({ kind, initial, data, token, close, onSave }) {
             </button>
           </>
         )}
-        <TranslationEditor form={form} kind={kind} update={update} />
+        {(kind !== "settings" || settingsTab === "translations") && (
+          <TranslationEditor form={form} kind={kind} update={update} />
+        )}
         {error && (
           <p role="alert" className="notice">
             {error}
@@ -739,6 +807,6 @@ export function Editor({ kind, initial, data, token, close, onSave }) {
           </button>
         </div>
       </form>
-    </Dialog>
+    </section>
   );
 }
