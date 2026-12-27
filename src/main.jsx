@@ -112,7 +112,10 @@ function App() {
     [busy, setBusy] = useState(false),
     [localError, setLocalError] = useState(""),
     [q, setQ] = useState(""),
-    [orderStatus, setOrderStatus] = useState("all");
+    [orderStatus, setOrderStatus] = useState("all"),
+    [productCategory, setProductCategory] = useState("all"),
+    [productStock, setProductStock] = useState("all"),
+    [productVisibility, setProductVisibility] = useState("all");
   useEffect(() => {
     const p = data?.settings?.presentation;
     if (!p) return;
@@ -265,6 +268,35 @@ function App() {
           .toLowerCase()
           .includes(q.toLowerCase()),
       );
+  const filteredProducts = search(data.products).filter(
+    (p) =>
+      (productCategory === "all" ||
+        p.categoryId === productCategory ||
+        p.subcategoryId === productCategory) &&
+      (productStock === "all" ||
+        pieceCount(p) > 0 === (productStock === "in")) &&
+      (productVisibility === "all" ||
+        p.active === (productVisibility === "visible")),
+  );
+  const filteredOrders = data.orders.filter(
+    (o) =>
+      (orderStatus === "all" || o.status === orderStatus) &&
+      [
+        o.id,
+        o.bill.orderNumber,
+        o.bill.name,
+        o.bill.branch.name,
+        o.status,
+        o.customer?.email,
+        o.customer?.company,
+        o.channel,
+        o.bill.purchaseRef,
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase()
+        .includes(q.toLowerCase()),
+  );
   const totalPieces = data.products.reduce((n, p) => n + pieceCount(p), 0),
     pending = data.orders.filter((o) => o.status === "Requested").length;
   const title = pages.find((p) => p[0] === page)?.[1];
@@ -632,7 +664,8 @@ function App() {
                     }}
                   >
                     <p>
-                      {cust.name} · {cust.email}
+                      {cust.name} · {cust.email} · {cust.company} · {cust.phone}{" "}
+                      · {cust.city} {cust.state}
                     </p>
                     <Field
                       label="Old balance (₹)"
@@ -647,6 +680,10 @@ function App() {
                       Save balance
                     </button>
                   </form>
+                  <div className="pad stack">
+                    <h2>Customer order history</h2>
+                    {orderList(data.orders.filter((o) => o.owner === cust.id))}
+                  </div>
                 </section>
               )}
             </>
@@ -749,9 +786,113 @@ function App() {
                       onChange={(e) => setQ(e.target.value)}
                     />
                   </label>
+                  {page === "products" && (
+                    <div className="order-filters">
+                      <select
+                        aria-label="Filter by category"
+                        value={productCategory}
+                        onChange={(e) => setProductCategory(e.target.value)}
+                      >
+                        <option value="all">All categories</option>
+                        {data.categories.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.name}
+                          </option>
+                        ))}
+                      </select>
+                      <select
+                        aria-label="Filter by stock"
+                        value={productStock}
+                        onChange={(e) => setProductStock(e.target.value)}
+                      >
+                        <option value="all">All stock</option>
+                        <option value="in">In stock</option>
+                        <option value="out">Out of stock</option>
+                      </select>
+                      <select
+                        aria-label="Filter by visibility"
+                        value={productVisibility}
+                        onChange={(e) => setProductVisibility(e.target.value)}
+                      >
+                        <option value="all">All visibility</option>
+                        <option value="visible">Visible</option>
+                        <option value="hidden">Hidden</option>
+                      </select>
+                    </div>
+                  )}
                 </div>
               )}
-              {["products", "categories", "branches"].includes(page) && (
+              {page === "products" && (
+                <section className="panel product-admin-list">
+                  <div className="admin-product-row admin-product-labels">
+                    <span>Product / SKU</span>
+                    <span>Category</span>
+                    <span>Quantity / stock</span>
+                    <span>Visibility</span>
+                    <span>Actions</span>
+                  </div>
+                  {filteredProducts.map((r) => (
+                    <article className="admin-product-row" key={r.id}>
+                      <div className="admin-product-title">
+                        <img src={media(r.images[0])} alt="" />
+                        <div>
+                          <b>{r.name}</b>
+                          <small>{r.sku}</small>
+                        </div>
+                      </div>
+                      <span>
+                        {
+                          data.categories.find((c) => c.id === r.categoryId)
+                            ?.name
+                        }
+                      </span>
+                      <span>
+                        <b>{pieceCount(r)}</b> pcs{" "}
+                        <small>
+                          {pieceCount(r) ? "In stock" : "Out of stock"}
+                        </small>
+                      </span>
+                      <button
+                        className="btn secondary fit"
+                        disabled={busy}
+                        onClick={() =>
+                          action(
+                            () =>
+                              request("/admin/records/products/" + r.id, {
+                                method: "PUT",
+                                token,
+                                body: { ...r, active: !r.active },
+                              }),
+                            "Product visibility updated",
+                          )
+                        }
+                      >
+                        {r.active ? "Visible" : "Hidden"}
+                      </button>
+                      <div className="row">
+                        <button
+                          className="icon"
+                          aria-label={"Edit " + r.name}
+                          onClick={() => edit({ kind: "products", initial: r })}
+                        >
+                          <Pencil size={16} />
+                        </button>
+                        <button
+                          className="icon"
+                          aria-label={"Delete " + r.name}
+                          onClick={() => setDel({ kind: "products", r })}
+                        >
+                          <Trash2 size={16} />
+                        </button>
+                      </div>
+                    </article>
+                  ))}
+                  {!filteredProducts.length && (
+                    <p className="empty">No matching products.</p>
+                  )}
+                </section>
+              )}
+              {["categories", "branches"].includes(page) && (
                 <div className="panel record-list">
                   {search(data[page]).map((r) => (
                     <article key={r.id}>
@@ -829,14 +970,7 @@ function App() {
                     </label>
                     <button
                       className="btn secondary"
-                      onClick={() =>
-                        exportOrders(
-                          data.orders.filter(
-                            (o) =>
-                              orderStatus === "all" || o.status === orderStatus,
-                          ),
-                        )
-                      }
+                      onClick={() => exportOrders(filteredOrders)}
                     >
                       Export CSV
                     </button>
@@ -859,24 +993,7 @@ function App() {
                       ))}
                     </select>
                   </div>
-                  {orderList(
-                    data.orders.filter(
-                      (o) =>
-                        (orderStatus === "all" || o.status === orderStatus) &&
-                        [
-                          o.id,
-                          o.bill.name,
-                          o.bill.branch.name,
-                          o.status,
-                          o.customer?.email,
-                          o.channel,
-                        ]
-                          .filter(Boolean)
-                          .join(" ")
-                          .toLowerCase()
-                          .includes(q.toLowerCase()),
-                    ),
-                  )}
+                  {orderList(filteredOrders)}
                 </>
               )}
               {page === "customers" && (
