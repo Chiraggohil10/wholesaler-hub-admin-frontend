@@ -185,6 +185,8 @@ function translationSources(form, kind) {
       "footer",
     ])
       add(k, form[k]);
+    (form.trustBadges || []).forEach((x) => add("Trust badge", x));
+    (form.heroSlides || []).forEach((x) => add("Banner label", x.label));
     form.sections.forEach((r, i) => {
       add("Section " + (i + 1) + " title", r.title);
       add("Section " + (i + 1) + " content", r.body);
@@ -208,6 +210,9 @@ function translationSources(form, kind) {
       form.optionFields.forEach((f) => add("Option field", f.label));
       form.variants.forEach((v) =>
         v.options.forEach((o) => add("Option value", o.value)),
+      );
+      (form.marketplaceLinks || []).forEach((l) =>
+        add("Marketplace label", l.label),
       );
       form.specifications.forEach((f) => {
         add("Information field", f.label);
