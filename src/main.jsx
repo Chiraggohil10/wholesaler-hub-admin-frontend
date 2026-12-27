@@ -35,7 +35,13 @@ const pages = [
   ["branches", "Branches", MapPin],
   ["settings", "Storefront content", PanelTop],
 ];
-const pathNow = () => location.hash.slice(1) || "overview";
+const pathNow = () => {
+  const p =
+    location.hash.slice(1) ||
+    location.pathname.replace(/^\/admin\/?/, "").replace(/^\//, "") ||
+    "overview";
+  return /^orders\/[^/]+$/.test(p) ? p.replace("orders/", "orders/view/") : p;
+};
 const tab = () =>
   pages.some((p) => p[0] === pathNow().split("/")[0])
     ? pathNow().split("/")[0]
@@ -105,7 +111,32 @@ function App() {
     [bal, setBal] = useState(0),
     [busy, setBusy] = useState(false),
     [localError, setLocalError] = useState(""),
-    [q, setQ] = useState("");
+    [q, setQ] = useState(""),
+    [orderStatus, setOrderStatus] = useState("all");
+  useEffect(() => {
+    const p = data?.settings?.presentation;
+    if (!p) return;
+    const root = document.documentElement;
+    for (const [k, v] of Object.entries({
+      "--color-primary": p.primary,
+      "--color-secondary": p.secondary || p.primary,
+      "--color-accent": p.accent,
+      "--color-surface": p.surface,
+      "--color-bg": p.background || "#f6f7f9",
+    }))
+      root.style.setProperty(k, v);
+    const c = p.primary
+      .slice(1)
+      .match(/../g)
+      .map((x) => parseInt(x, 16) / 255)
+      .map((x) => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4));
+    root.style.setProperty(
+      "--on-primary",
+      0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2] > 0.179
+        ? "#17262f"
+        : "#fff",
+    );
+  }, [data]);
   const signout = () => {
     sessionStorage.removeItem("studio-admin");
     setToken("");
@@ -241,6 +272,47 @@ function App() {
     setLocalError("");
     location.hash = "orders/view/" + o.id;
   };
+  function exportOrders(orders) {
+    const escape = (v) =>
+      '"' +
+      String(v ?? "")
+        .replace(/^[=+@-]/, "'$&")
+        .replaceAll('"', '""') +
+      '"';
+    const rows = [
+      [
+        "Order",
+        "Customer",
+        "Business",
+        "Phone",
+        "City",
+        "Branch",
+        "Status",
+        "Amount",
+      ],
+      ...orders.map((o) => [
+        o.bill.orderNumber || o.id,
+        o.bill.name,
+        o.customer?.company,
+        o.customer?.phone,
+        o.customer?.city,
+        o.bill.branch.name,
+        o.status,
+        o.bill.payable / 100,
+      ]),
+    ];
+    const url = URL.createObjectURL(
+      new Blob(
+        ["\ufeff" + rows.map((r) => r.map(escape).join(",")).join("\r\n")],
+        { type: "text/csv;charset=utf-8" },
+      ),
+    );
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "wholesale-orders.csv";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
   function orderList(orders) {
     return orders.length ? (
       <div className="panel table-wrap">
@@ -385,6 +457,11 @@ function App() {
                   <div className="pad stack">
                     <div>
                       <h3>{order.bill.name}</h3>
+                      <p>{order.bill.orderNumber || order.id.slice(0, 8)}</p>
+                      {order.bill.purchaseRef && (
+                        <p>PO reference: {order.bill.purchaseRef}</p>
+                      )}
+                      {order.bill.note && <p>Order note: {order.bill.note}</p>}
                       <p>
                         {order.customer?.email || ""}{" "}
                         {order.customer?.phone || ""}{" "}
@@ -750,21 +827,54 @@ function App() {
                         onChange={(e) => setQ(e.target.value)}
                       />
                     </label>
+                    <button
+                      className="btn secondary"
+                      onClick={() =>
+                        exportOrders(
+                          data.orders.filter(
+                            (o) =>
+                              orderStatus === "all" || o.status === orderStatus,
+                          ),
+                        )
+                      }
+                    >
+                      Export CSV
+                    </button>
+                    <select
+                      aria-label="Order status"
+                      value={orderStatus}
+                      onChange={(e) => setOrderStatus(e.target.value)}
+                    >
+                      {[
+                        "all",
+                        "Requested",
+                        "Confirmed",
+                        "Ready for pickup",
+                        "Completed",
+                        "Cancelled",
+                      ].map((s) => (
+                        <option key={s} value={s}>
+                          {s === "all" ? "All statuses" : s}
+                        </option>
+                      ))}
+                    </select>
                   </div>
                   {orderList(
-                    data.orders.filter((o) =>
-                      [
-                        o.id,
-                        o.bill.name,
-                        o.bill.branch.name,
-                        o.status,
-                        o.customer?.email,
-                        o.channel,
-                      ]
-                        .filter(Boolean)
-                        .join(" ")
-                        .toLowerCase()
-                        .includes(q.toLowerCase()),
+                    data.orders.filter(
+                      (o) =>
+                        (orderStatus === "all" || o.status === orderStatus) &&
+                        [
+                          o.id,
+                          o.bill.name,
+                          o.bill.branch.name,
+                          o.status,
+                          o.customer?.email,
+                          o.channel,
+                        ]
+                          .filter(Boolean)
+                          .join(" ")
+                          .toLowerCase()
+                          .includes(q.toLowerCase()),
                     ),
                   )}
                 </>
@@ -777,9 +887,37 @@ function App() {
                         <b>{c.name}</b>
                         <small>
                           {c.email} {c.phone || ""} {c.company || ""}
+                          <br />
+                          {c.city} {c.state} · {c.approval || "Approved"} ·{" "}
+                          {data.orders.filter((o) => o.owner === c.id).length}{" "}
+                          orders
                         </small>
                       </div>
                       <b>{rupees(c.balance / 100)}</b>
+                      <button
+                        className="btn secondary"
+                        onClick={() =>
+                          action(
+                            () =>
+                              request(
+                                "/admin/customers/" + c.id + "/approval",
+                                {
+                                  method: "PUT",
+                                  token,
+                                  body: {
+                                    approval:
+                                      c.approval === "Blocked"
+                                        ? "Approved"
+                                        : "Blocked",
+                                  },
+                                },
+                              ),
+                            "Customer updated",
+                          )
+                        }
+                      >
+                        {c.approval === "Blocked" ? "Approve" : "Block"}
+                      </button>
                       <button
                         className="textbtn"
                         onClick={() => {

@@ -353,6 +353,24 @@ export function Editor({ kind, initial, data, token, close, onSave }) {
         method: "PUT",
         body: {
           ...form,
+          ...(kind === "products"
+            ? {
+                mrp: form.mrp || undefined,
+                subcategoryId: form.subcategoryId || undefined,
+              }
+            : {}),
+          ...(kind === "categories"
+            ? { parentId: form.parentId || undefined }
+            : {}),
+          ...(kind === "settings"
+            ? {
+                heroSlides: form.heroSlides?.map((x) => ({
+                  ...x,
+                  label: x.label || undefined,
+                })),
+                trustBadges: form.trustBadges,
+              }
+            : {}),
           translations: Object.fromEntries(
             ["gu", "hi"].map((lang) => [
               lang,
@@ -398,6 +416,7 @@ export function Editor({ kind, initial, data, token, close, onSave }) {
             ["brand", "Brand & homepage"],
             ["appearance", "Theme & features"],
             ["pages", "Content & services"],
+            ["contact", "Contact & branches"],
             ["links", "Social links"],
             ["translations", "Translations"],
           ].map(([id, label]) => (
@@ -421,6 +440,22 @@ export function Editor({ kind, initial, data, token, close, onSave }) {
               checked={form.active !== false}
               onChange={(v) => update("active", v)}
             />
+            <label className="field">
+              Parent category (optional)
+              <select
+                value={form.parentId || ""}
+                onChange={(e) => update("parentId", e.target.value)}
+              >
+                <option value="">Top-level category</option>
+                {data.categories
+                  .filter((c) => c.id !== form.id && !c.parentId)
+                  .map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+              </select>
+            </label>
             <h3>Category image (optional)</h3>
             <Images
               multiple={false}
@@ -492,6 +527,31 @@ export function Editor({ kind, initial, data, token, close, onSave }) {
                   ))}
                 </select>
               </label>
+              <label className="field">
+                Sub-category (optional)
+                <select
+                  value={form.subcategoryId || ""}
+                  onChange={(e) => update("subcategoryId", e.target.value)}
+                >
+                  <option value="">None</option>
+                  {data.categories
+                    .filter((c) => c.parentId === form.categoryId)
+                    .map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                </select>
+              </label>
+              <Field
+                label="MRP (optional)"
+                type="number"
+                min={0.01}
+                step={0.01}
+                required={false}
+                value={form.mrp ?? ""}
+                onChange={(v) => update("mrp", v)}
+              />
               {field("fabric", "Fabric (optional)", "text", false)}
               {field("video", "Product video URL", "url", false)}
             </div>
@@ -514,6 +574,42 @@ export function Editor({ kind, initial, data, token, close, onSave }) {
                 onChange={(v) => update("quantityStep", v)}
               />
             </div>
+            <h3>Marketplace links (optional)</h3>
+            {(form.marketplaceLinks || []).map((l, i) => (
+              <div className="form-grid" key={i}>
+                <Field
+                  label="Marketplace name"
+                  value={l.label}
+                  onChange={(v) => rowEdit("marketplaceLinks", i, "label", v)}
+                />
+                <Field
+                  label="Listing URL"
+                  type="url"
+                  value={l.url}
+                  onChange={(v) => rowEdit("marketplaceLinks", i, "url", v)}
+                />
+                <button
+                  type="button"
+                  className="textbtn"
+                  onClick={() => remove("marketplaceLinks", i)}
+                >
+                  Remove link
+                </button>
+              </div>
+            ))}
+            <button
+              type="button"
+              className="btn secondary fit"
+              disabled={(form.marketplaceLinks || []).length >= 5}
+              onClick={() =>
+                update("marketplaceLinks", [
+                  ...(form.marketplaceLinks || []),
+                  { label: "", url: "" },
+                ])
+              }
+            >
+              Add marketplace link
+            </button>
             <h3>Product photos</h3>
             <Images
               value={form.images}
@@ -654,6 +750,85 @@ export function Editor({ kind, initial, data, token, close, onSave }) {
                       }
                     />
                   </div>
+                  <details className="tier-editor" open={!!v.tiers?.length}>
+                    <summary>
+                      Quantity price slabs ({(v.tiers || []).length})
+                    </summary>
+                    <p className="muted">
+                      Set the unit rate for larger quantities of this variant.
+                      Rates must stay the same or decrease as quantity
+                      increases.
+                    </p>
+                    {(v.tiers || []).map((tier, j) => (
+                      <div className="tier-row" key={j}>
+                        <Field
+                          label="Minimum pieces"
+                          type="number"
+                          min={2}
+                          max={10000}
+                          value={tier.minQty}
+                          onChange={(value) =>
+                            rowEdit(
+                              "variants",
+                              i,
+                              "tiers",
+                              v.tiers.map((x, n) =>
+                                n === j ? { ...x, minQty: value } : x,
+                              ),
+                            )
+                          }
+                        />
+                        <Field
+                          label="Unit price ₹"
+                          type="number"
+                          min={0.01}
+                          step="0.01"
+                          value={tier.price}
+                          onChange={(value) =>
+                            rowEdit(
+                              "variants",
+                              i,
+                              "tiers",
+                              v.tiers.map((x, n) =>
+                                n === j ? { ...x, price: value } : x,
+                              ),
+                            )
+                          }
+                        />
+                        <button
+                          className="icon"
+                          type="button"
+                          aria-label="Remove slab"
+                          onClick={() =>
+                            rowEdit(
+                              "variants",
+                              i,
+                              "tiers",
+                              v.tiers.filter((_, n) => n !== j),
+                            )
+                          }
+                        >
+                          <Trash2 size={16} />
+                        </button>
+                      </div>
+                    ))}
+                    <button
+                      type="button"
+                      className="btn secondary fit"
+                      disabled={(v.tiers || []).length >= 8}
+                      onClick={() =>
+                        rowEdit("variants", i, "tiers", [
+                          ...(v.tiers || []),
+                          {
+                            minQty: (v.tiers?.at(-1)?.minQty || 1) + 5,
+                            price: v.tiers?.at(-1)?.price || v.price || 1,
+                          },
+                        ])
+                      }
+                    >
+                      <Plus size={15} /> Add price slab
+                    </button>
+                  </details>
                 </div>
               );
             })}
@@ -711,6 +886,22 @@ export function Editor({ kind, initial, data, token, close, onSave }) {
                 ["branchesLabel", "Branches navigation label"],
               ].map(([k, l]) => field(k, l))}
             </div>
+            <h3>Favicon (optional)</h3>
+            <Images
+              multiple={false}
+              value={form.favicon ? [form.favicon] : []}
+              onChange={(v) => update("favicon", v[0] || "")}
+              token={token}
+            />
+            {form.favicon && (
+              <button
+                type="button"
+                className="textbtn"
+                onClick={() => update("favicon", "")}
+              >
+                Remove favicon
+              </button>
+            )}
             <h3>Homepage campaign</h3>
             <div className="form-grid">
               {[
@@ -747,6 +938,18 @@ export function Editor({ kind, initial, data, token, close, onSave }) {
             sections={form.sections}
             onChange={(v) => update("sections", v)}
           />
+        )}
+        {kind === "settings" && settingsTab === "contact" && (
+          <>
+            <h3>Store contact</h3>
+            {field("supportPhone", "Support phone", "tel", false)}
+            {field("supportEmail", "Support email", "email", false)}
+            {field("address", "Store address", "textarea", false)}
+            {field("map", "Google Maps link", "url", false)}
+            <a className="btn secondary fit" href="#branches">
+              Manage branches
+            </a>
+          </>
         )}
         {kind === "settings" && settingsTab === "links" && (
           <>

@@ -831,4 +831,79 @@ h2.sub {
 .form-actions {
   position: static;
 }
-.form-grid{align-items:start}
+.form-grid {
+  align-items: start;
+}
+.tier-editor {
+  grid-column: 1/-1;
+  padding: 12px;
+  border: 1px solid #e1e6e8;
+  border-radius: 8px;
+  background: #f9fafb;
+}
+.tier-editor summary {
+  font-weight: 700;
+  cursor: pointer;
+}
+.tier-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: end;
+  padding: 10px 0;
+}
+.tier-row .icon {
+  margin-bottom: 2px;
+}
+.tier-editor .btn {
+  margin-top: 8px;
+}
+.tier-editor input {
+  min-width: 0;
+}
+.order-filters {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.order-filters select {
+  padding: 9px;
+  border: 1px solid #dce1e4;
+  border-radius: 8px;
+  max-width: 100%;
+}
+@media (max-width: 550px) {
+  .tier-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 34px;
+    gap: 5px;
+  }
+  .tier-editor {
+    padding: 8px;
+  }
+}
+:root {
+  --color-primary: #1b515d;
+  --color-secondary: #18313d;
+  --color-accent: #b56c46;
+  --color-bg: #f6f7f9;
+  --color-surface: #edf3f4;
+  --on-primary: #fff;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+}
+.btn:not(.secondary):not(.danger) {
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+  color: var(--on-primary);
+}
+.textbtn {
+  color: var(--color-primary);
+}
+.sidebar nav a.active,
+.sidebar nav button.active {
+  border-color: var(--color-accent);
+}

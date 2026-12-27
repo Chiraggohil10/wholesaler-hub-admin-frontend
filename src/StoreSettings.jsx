@@ -22,6 +22,17 @@ export const defaults = {
   showBillPdf: true,
   orderMode: "whatsapp",
   defaultLanguage: "gu",
+  minimumOrderValue: 0,
+  showQuickOrder: true,
+  showStockQuantity: true,
+  showPrices: true,
+  showPricesOnlyAfterLogin: false,
+  showStockStatus: true,
+  enableCartAndCheckout: true,
+  enableMeeshoFlipkartLinks: true,
+  secondary: "#294952",
+  background: "#FFFFFF",
+  defaultWhatsAppNumber: "",
 };
 const presets = [
   ["Ocean", "#183C48", "#B56C46", "#F6F5F1"],
@@ -77,6 +88,8 @@ export function PresentationEditor({ value, onChange }) {
         <div className="form-grid color-grid">
           {[
             ["primary", "Primary"],
+            ["secondary", "Secondary"],
+            ["background", "Page background"],
             ["accent", "Accent"],
             ["surface", "Surface"],
           ].map(([k, label]) => (
@@ -140,13 +153,35 @@ export function PresentationEditor({ value, onChange }) {
             </select>
           </label>
         </div>
+        <Field
+          label="Minimum order value (₹, 0 = no limit)"
+          type="number"
+          min={0}
+          max={10000000}
+          step="0.01"
+          value={x.minimumOrderValue ?? 0}
+          onChange={(v) => update("minimumOrderValue", v === "" ? 0 : v)}
+        />
+        <Field
+          label="Default WhatsApp number (international digits, optional; overrides branch)"
+          required={false}
+          value={x.defaultWhatsAppNumber}
+          onChange={(v) => update("defaultWhatsAppNumber", v)}
+        />
         <div className="toggle-grid">
           {[
+            ["showPrices", "Show wholesale prices & MRP"],
+            ["showPricesOnlyAfterLogin", "Require login to view prices"],
+            ["showStockStatus", "Show stock availability"],
+            ["enableCartAndCheckout", "Enable cart and checkout"],
+            ["enableMeeshoFlipkartLinks", "Show marketplace links"],
             ["showHero", "Homepage hero"],
             ["showAnnouncement", "Announcement strip"],
             ["showBranchBar", "Branch selector in header"],
             ["showAbout", "Homepage about block"],
             ["showPriceList", "Catalogue price list PDF"],
+            ["showQuickOrder", "Bulk quick order page"],
+            ["showStockQuantity", "Show exact stock quantities"],
             ["showWishlist", "Wishlist / saved products"],
             ["showBillPdf", "Order label PDF"],
           ].map(([k, label]) => (
